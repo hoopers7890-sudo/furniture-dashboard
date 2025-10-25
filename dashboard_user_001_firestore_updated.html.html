@@ -1,0 +1,148 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Furniture App Dashboard</title>
+  <script src="https://www.gstatic.com/firebasejs/10.0.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.0.0/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore.js"></script>
+</head>
+<body>
+  <h2>Welcome, <span id="user-email"></span></h2>
+
+  <h3>Styling Preferences</h3>
+  <label>Background Color: <input type="color" id="bgColor"></label><br>
+  <label>Text Color: <input type="color" id="textColor"></label><br>
+  <label>Header Color: <input type="color" id="headerColor"></label><br>
+  <label>Header Text Color: <input type="color" id="headerTextColor"></label><br>
+  <label>Font Family:
+    <select id="fontFamily">
+      <option value="Arial">Arial</option>
+      <option value="Times New Roman">Times New Roman</option>
+      <option value="Verdana">Verdana</option>
+    </select>
+  </label><br>
+  <label>Currency:
+    <select id="currency">
+      <option value="GBP">GBP (£)</option>
+      <option value="USD">USD ($)</option>
+      <option value="EUR">EUR (€)</option>
+    </select>
+  </label><br>
+  <button onclick="savePreferences()">Save Preferences</button>
+
+  <h3>Quick Links</h3>
+  <button onclick="logActivity('Opened Create Invoice')">Create Invoice</button>
+  <button onclick="logActivity('Opened View Quotes')">View Quotes</button>
+  <button onclick="logActivity('Opened Projects')">Projects</button>
+
+  <h3>Recent Activity</h3>
+  <ul id="recent-activity"></ul>
+
+  <button onclick="logout()">Logout</button>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyAnY2VvpgEYAMxUw9MgRE67mMwwnbJ7rfk",
+      authDomain: "furniture-maker-42758.firebaseapp.com",
+      projectId: "furniture-maker-42758",
+      storageBucket: "furniture-maker-42758.appspot.com",
+      messagingSenderId: "599376431634",
+      appId: "1:599376431634:web:d54b680cf2c47f9a65a6cb",
+      measurementId: "G-ESY0VKJQRY"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    auth.onAuthStateChanged(user => {
+      if (user) {
+        document.getElementById('user-email').textContent = user.email;
+        loadPreferences(user.uid);
+        loadRecentActivity(user.uid);
+      } else {
+        window.location.href = "firebase_login.html";
+      }
+    });
+
+    function savePreferences() {
+      const user = auth.currentUser;
+      if (!user) return;
+
+      const styling = {
+        background_color: document.getElementById('bgColor').value,
+        text_color: document.getElementById('textColor').value,
+        header_color: document.getElementById('headerColor').value,
+        header_text_color: document.getElementById('headerTextColor').value,
+        font_family: document.getElementById('fontFamily').value
+      };
+      const currency = document.getElementById('currency').value;
+
+      db.collection('users').doc(user.uid).set({
+        email: user.email,
+        currency: currency,
+        styling: styling
+      }).then(() => {
+        logActivity('Updated styling preferences');
+        alert('Preferences saved!');
+      });
+    }
+
+    function logActivity(action) {
+      const user = auth.currentUser;
+      if (!user) return;
+
+      db.collection('activity').add({
+        user_id: user.uid,
+        action: action,
+        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+      }).then(() => {
+        loadRecentActivity(user.uid);
+      });
+    }
+
+    function loadPreferences(uid) {
+      db.collection('users').doc(uid).get().then(doc => {
+        if (doc.exists) {
+          const data = doc.data();
+          if (data.styling) {
+            document.getElementById('bgColor').value = data.styling.background_color || '#ffffff';
+            document.getElementById('textColor').value = data.styling.text_color || '#000000';
+            document.getElementById('headerColor').value = data.styling.header_color || '#333333';
+            document.getElementById('headerTextColor').value = data.styling.header_text_color || '#ffffff';
+            document.getElementById('fontFamily').value = data.styling.font_family || 'Arial';
+          }
+          document.getElementById('currency').value = data.currency || 'GBP';
+        }
+      });
+    }
+
+    function loadRecentActivity(uid) {
+      const list = document.getElementById('recent-activity');
+      list.innerHTML = '';
+      db.collection('activity')
+        .where('user_id', '==', uid)
+        .orderBy('timestamp', 'desc')
+        .limit(10)
+        .get()
+        .then(snapshot => {
+          snapshot.forEach(doc => {
+            const data = doc.data();
+            const li = document.createElement('li');
+            const time = data.timestamp?.toDate().toLocaleString() || 'Unknown time';
+            li.textContent = `${time}: ${data.action}`;
+            list.appendChild(li);
+          });
+        });
+    }
+
+    function logout() {
+      auth.signOut().then(() => {
+        logActivity('Logged out');
+        window.location.href = "firebase_login.html";
+      });
+    }
+  </script>
+</body>
+</html>
